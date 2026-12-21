@@ -15,19 +15,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip project if uploaded as zip
+      - name: Extract project zip if present
         run: |
-          if [ ! -f settings.gradle.kts ] && [ ! -f settings.gradle ] && [ -f dynamic-idroid-fresh.zip ]; then
+          if [ -f dynamic-idroid-fresh.zip ]; then
             unzip -o dynamic-idroid-fresh.zip
           fi
-          if [ ! -d app ] && [ ! -f settings.gradle.kts ] && [ ! -f settings.gradle ]; then
-            SUBDIR=$(find . -maxdepth 2 -name "build.gradle.kts" -path "*/app/build.gradle.kts" | head -n 1 | xargs -r dirname | xargs -r dirname)
-            if [ -n "$SUBDIR" ] && [ "$SUBDIR" != "." ]; then
-              cp -rn "$SUBDIR"/* .
+          if [ ! -d app ]; then
+            FOUND_APP=$(find . -maxdepth 3 -path "*/app/build.gradle.kts" -o -path "*/app/build.gradle" | head -n 1)
+            if [ -n "$FOUND_APP" ]; then
+              SRC_DIR=$(dirname "$(dirname "$FOUND_APP")")
+              if [ "$SRC_DIR" != "." ]; then
+                cp -rn "$SRC_DIR"/* .
+              fi
             fi
           fi
 
-      - name: Ensure settings.gradle.kts has plugin repositories
+      - name: Ensure settings.gradle.kts has repositories
         run: |
           if [ ! -f settings.gradle.kts ] && [ ! -f settings.gradle ]; then
             cat << 'EOF' > settings.gradle.kts
@@ -39,7 +42,7 @@ jobs:
               }
           }
           dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
               repositories {
                   google()
                   mavenCentral()
@@ -48,9 +51,19 @@ jobs:
           rootProject.name = "Dynamic-motion"
           include(":app")
           EOF
+          elif [ -f settings.gradle.kts ] && ! grep -q "google()" settings.gradle.kts; then
+            python3 - << 'PY'
+          p = "settings.gradle.kts"
+          txt = open(p).read()
+          if "pluginManagement" in txt:
+              txt = txt.replace("repositories {", "repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()", 1)
+          else:
+              txt = 'pluginManagement {\n    repositories {\n        google()\n        mavenCentral()\n        gradlePluginPortal()\n    }\n}\n' + txt
+          open(p, "w").write(txt)
+          PY
           fi
 
-      - name: Ensure root build.gradle.kts declares AGP
+      - name: Ensure root build.gradle.kts has plugins
         run: |
           if [ ! -f build.gradle.kts ] && [ ! -f build.gradle ]; then
             cat << 'EOF' > build.gradle.kts
