@@ -1,7 +1,6 @@
 package com.example.dynamicisland
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -11,8 +10,6 @@ import androidx.compose.ui.graphics.lerp
 
 enum class IslandAppType {
     MAPS,
-    CLOCK,
-    MUSIC,
     OTHER
 }
 
@@ -29,8 +26,8 @@ data class CollapseMotionState(
 fun rememberDynamicIslandCollapse(
     isCollapsing: Boolean,
     appType: IslandAppType,
-    sourceColor: Color = Color(0xFF1C1C1E),
-    targetPillColor: Color = Color(0xFF000000)
+    startColor: Color = Color(0xFF1C1C1E),
+    endColor: Color = Color(0xFF000000)
 ): CollapseMotionState {
     val isMaps = appType == IslandAppType.MAPS
     val durationMs = if (isMaps) 180 else 280
@@ -41,31 +38,19 @@ fun rememberDynamicIslandCollapse(
             durationMillis = durationMs,
             easing = FastOutSlowInEasing
         ),
-        label = "islandCollapseProgress"
+        label = "dynamicIslandCollapse"
     )
 
-    val snapLeadFraction = (10f / durationMs.toFloat()).coerceIn(0.02f, 0.25f)
-    val snapStart = (1f - snapLeadFraction).coerceAtLeast(0f)
-    val colorSnapT = ((progress - snapStart) / (1f - snapStart).coerceAtLeast(0.001f))
-        .coerceIn(0f, 1f)
-
-    val pillColor = lerp(
-        start = sourceColor,
-        stop = targetPillColor,
-        fraction = LinearEasing.transform(colorSnapT)
-    )
-
-    val offsetXFraction = if (isMaps) -0.18f * progress else 0f
-    val offsetYFraction = -1f * progress
-    val rotationDegrees = if (isMaps) -8f * progress else 0f
-    val scale = 1f - (0.55f * progress)
+    val snapWindowFraction = (10f / durationMs).coerceIn(0.02f, 0.25f)
+    val snapStart = 1f - snapWindowFraction
+    val colorFraction = ((progress - snapStart) / snapWindowFraction).coerceIn(0f, 1f)
 
     return CollapseMotionState(
         progress = progress,
-        offsetXFraction = offsetXFraction,
-        offsetYFraction = offsetYFraction,
-        rotationDegrees = rotationDegrees,
-        scale = scale,
-        pillColor = pillColor
+        offsetXFraction = if (isMaps) -0.18f * progress else 0f,
+        offsetYFraction = -1f * progress,
+        rotationDegrees = if (isMaps) -8f * progress else 0f,
+        scale = 1f - (0.55f * progress),
+        pillColor = lerp(startColor, endColor, colorFraction)
     )
 }
